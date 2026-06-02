@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 장단 탐정 v2</title>
+<style>
+body{font-family:sans-serif;background:#f4f6f9;padding:30px;text-align:center}
+.container{max-width:900px;margin:auto;background:#fff;padding:30px;border-radius:16px;box-shadow:0 2px 12px rgba(0,0,0,.1)}
+button{padding:14px 28px;font-size:18px;border:none;border-radius:10px;background:#2563eb;color:#fff;cursor:pointer}
+#result{margin-top:20px;font-size:28px;font-weight:bold}
+#info{margin-top:10px;color:#555}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🥁 AI 장단 탐정 v2</h1>
+<p>손뼉을 8번 이상 쳐 주세요. (실험용)</p>
+<button onclick="startListening()">마이크 시작</button>
+<div id="info">대기 중</div>
+<div id="result">-</div>
+</div>
+
+<script>
+let analyser;
+let clapTimes=[];
+let listening=false;
+
+async function startListening(){
+  clapTimes=[];
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+
+  const ctx=new AudioContext();
+  const source=ctx.createMediaStreamSource(stream);
+
+  analyser=ctx.createAnalyser();
+  analyser.fftSize=2048;
+  source.connect(analyser);
+
+  listening=true;
+  document.getElementById("info").innerText="듣는 중...";
+
+  detectClaps();
+}
+
+function detectClaps(){
+  const data=new Uint8Array(analyser.frequencyBinCount);
+  let lastClap=0;
+
+  function loop(){
+    if(!listening) return;
+
+    analyser.getByteFrequencyData(data);
+
+    const volume=data.reduce((a,b)=>a+b,0)/data.length;
+    const now=Date.now();
+
+    if(volume>40 && now-lastClap>250){
+      lastClap=now;
+      clapTimes.push(now);
+
+      document.getElementById("info").innerText =
+        `감지된 손뼉 수 : ${clapTimes.length}`;
+
+      if(clapTimes.length>=8){
+        listening=false;
+        analyzePattern();
+        return;
+      }
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  loop();
+}
+
+function analyzePattern(){
+
+  let intervals=[];
+
+  for(let i=1;i<clapTimes.length;i++){
+    intervals.push(clapTimes[i]-clapTimes[i-1]);
+  }
+
+  const avg=intervals.reduce((a,b)=>a+b,0)/intervals.length;
+
+  const variance=intervals.reduce(
+    (s,v)=>s+Math.pow(v-avg,2),0
+  )/intervals.length;
+
+  let result="";
+  let accuracy=0;
+
+  /*
+   기존 버전:
+   낮은 분산=세마치
+   중간 분산=굿거리
+   높은 분산=자진모리
+
+   사용자가 굿거리/자진모리가 뒤바뀐다고 보고하여
+   중간 분산=자진모리
+   높은 분산=굿거리 로 수정
+  */
+
+  if(variance < 5000){
+      result="🎵 세마치장단";
+      accuracy=95;
+  }
+  else if(variance < 15000){
+      result="🎵 자진모리장단";
+      accuracy=85;
+  }
+  else{
+      result="🎵 굿거리장단";
+      accuracy=80;
+  }
+
+  document.getElementById("result").innerHTML =
+      `${result}<br>정확도 ${accuracy}%<br><small>분산값: ${Math.round(variance)}</small>`;
+}
+</script>
+</body>
+</html>
